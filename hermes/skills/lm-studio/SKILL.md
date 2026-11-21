@@ -679,6 +679,7 @@ Key services: `nvidia-disable-numa-balancing`, `nvidia-disable-init-on-alloc`, `
 
 ## Pitfalls
 
+- **判断本地引擎「到底有没有换版本」只看 commit，不看文件大小/日期。** `cp -a`（以及从只读挂载复制）会保留源文件的 mtime（本机表现为 `2000-01-01`），所以 `ls -l` 的时间戳毫无诊断价值；只有 **ctime 会变成复制时刻**。三件套：`--version` 里 `commit <hash>`、`md5sum` 与源目录逐文件比对、`stat -c '%z'`（ctime）。实测踩坑：升级动作只把当前目录复制成 `.bak-<日期>-<旧版本>` 然后停了服务，**新文件根本没落地**——目录里 `llama-server` 的 ctime 仍是旧日期、与备份 md5 完全相同、commit 相同，而备份目录文件的 ctime 是当天。顺手确认：`--config`参数是否仍被支持用 `--help | grep` 批量验（`--spec-type/--spec-draft-n-max/--mmproj/--fit/-fa/-ctk/-rea/-np` 在 0.5.0-dev 全部存在）。
 - **Model not showing in UI after external GGUF download.** If a GGUF file was placed in `~/.lmstudio/models/` via aria2c, hf CLI, or manual copy and LM Studio does not show it (or shows "修复下载" / "no models available"), the issue is **not cache misalignment** but LM Studio's three-tier model state architecture: (i) GGUF files on disk, (ii) hub virtual model registration at `~/.lmstudio/hub/models/`, and (iii) download tracking in `download-jobs-info.json`. All three tiers must agree. A GGUF file on disk without matching hub registration + download tracking will never appear in the UI. See `references/model-variant-detection.md` for the full debugging workflow, list of every attempted fix that does NOT work and why, and the recommended alternatives.
 
   **TL;DR:** LM Studio is a managed model environment, not a raw GGUF browser. Reliable fixes in descending order:

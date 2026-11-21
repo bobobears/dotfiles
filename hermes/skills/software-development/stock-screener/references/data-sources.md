@@ -142,12 +142,61 @@ def check_trend_tushare(code):
 
 ---
 
-## ❌ 不可用/不可靠的K线API
+## 日K线 API（按可靠性排序）
 
-| API | 尝试结果 |
-|-----|---------|
-| `web.ifzq.gtimg.cn/appstock/app/kline/mkline` | 返回 `"bad params"`，无法修复 |
-| `web.ifzq.gtimg.cn/appstock/app/fqkline/get` | 返回 `"param error"`，无法修复 |
-| `q.stock.sohu.com/hisHq` | 偶尔返回数据但极不稳定，经常空响应 |
-| `push2.eastmoney.com` | HTTP 000/302，DNS/网络阻断 |
+### 1. 腾讯 proxy 域名 — 主力
+
+```bash
+curl -sL --connect-timeout 10 --max-time 25 \
+  -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" \
+  -H 'Referer: https://finance.qq.com/' \
+  'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=sh600519,day,,,80,qfq'
+```
+
+返回 `{"code":0,"data":{"sh600519":{"qfqday":[["2026-08-20","6.87","6.96","7.07","6.87","732331.00",{},...]]}}}`
+
+`qfqday` 每行：`[日期, 开, 收, 高, 低, 成交量(手), {}, 换手率, 成交额, ...]` —— **收盘是索引 2，成交量是索引 5**。不复权时键回落为 `day`。
+
+### 2. web.ifzq.gtimg.cn — 同格式备用
+
+```bash
+curl 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,80,qfq'
+```
+
+结构与上同（`data.<mk+code>.qfqday`）。**两个必要条件**：完整浏览器 UA + `datalen` 写足（≥60）；只写 `,,,` 不写根数、或用简易 UA 会拿到 `param error` / HTTP 501。直连 urllib 用简易 UA 同样 501 —— 用 `curl -sL -A "<完整UA>"` 走 subprocess 最省事。连续请求上百次后会返回**空串**（不是报错），换 proxy 域名或新浪、或稍后重试即可。
+
+### 3. 新浪 — 字段最干净
+
+```bash
+curl -sL -A "Mozilla/5.0" -H 'Referer: https://finance.sina.com.cn' \
+  'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh600519&scale=240&ma=no&datalen=60'
+```
+
+返回 `[{"day","open","high","low","close","volume"}]`，`scale=240` 是日线，`datalen` 为根数。**volume 单位是股**（腾讯是手），跨源混算放量倍数会差 100 倍。
+
+### 4. Tushare `pro.daily()` — 最可靠但需限速
+
+### 不稳定/不可用
+
+| API | 情况 |
+|-----|------|
+| `q.stock.sohu.com/hisHq` | 偶有数据但频繁空响应，不作主力 |
+| `push2.eastmoney.com` | 频繁返回 HTTP 000/空响应，行情和K线都不可靠 |
 | `nufm.dfcfw.com` | 302 重定向，无法正常获取 |
+
+---
+
+## 东财 F10 — 股权属性/实际控制人
+
+```bash
+curl -sL -A "Mozilla/5.0" -H 'Referer: https://emweb.securities.eastmoney.com/' \
+  'https://emweb.securities.eastmoney.com/PC_HSF10/ShareholderResearch/PageAjax?code=SH600839'
+```
+
+返回键：`sjkzr`（实际控制人）、`sdltgd`（十大流通股东）、`sdgd`（十大股东）、`gdrs`（股东人数）、`xsjj`（限售解禁）等。
+
+- 实际控制人 = `sjkzr[0]['HOLDER_NAME']`
+- 第一大流通股东 = `sdltgd[0]['HOLDER_NAME']`
+- **`CompanySurvey/PageAjax` 只有工商资料，没有实际控制人**，别用错接口
+
+判定规则（地方国资关键词表、央企排除、间接控股兜底、`None` 值陷阱）见 `references/ownership-and-technicals.md`。

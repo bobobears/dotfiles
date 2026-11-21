@@ -883,6 +883,8 @@ and logs — avoids shell-escaping backslashes in bash.
 3. `/reset` after enabling tools
 
 ### Model/provider issues
+Switching the main model to a local endpoint (exact model id, config keys, no-restart rule, `session_model_usage` verification, revert): `skill_view(name="hermes-agent", file_path="references/local-model-switch.md")`.
+
 1. `hermes doctor` — check config and dependencies
 2. `hermes auth` — re-authenticate OAuth providers (or `hermes auth add <provider>`)
 3. Check `.env` has the right API key

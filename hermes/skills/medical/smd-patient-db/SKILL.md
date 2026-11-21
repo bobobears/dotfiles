@@ -105,6 +105,25 @@ SELECT seq_no, name, diagnosis, remark FROM patients WHERE remark LIKE '%长期�
 - **报告给两个口径**：① 备注含“长期住院”总数；② 当前在院数（剔除已出院），并注明数据依据日期（如“据2026.6.16住院花名册”）及距今多久，提醒核实更新。
 - 对外报表的住院人数按备注判定值填写并注明来源，**不要用 `hospitalization_status` 的 0**。
 
+## 查住址（三个地址字段一起看，别只查现住址）
+
+`patients` 有三个地址列：`hukou_addr`（户籍）、`cur_addr`（现住址）、`out_area_addr`（区外地址）。一次取全，不要只给 `cur_addr`：
+
+```sql
+SELECT seq_no, name, gender, diagnosis, risk_level, hukou_addr, cur_addr,
+       out_area_addr, phone, guardian_name, status, institution
+FROM patients WHERE name = ?;
+```
+
+**`out_area_addr` 有值 = 人户分离，这是随访管理的核心信号，必须在报告里点明**：
+
+| 情形 | 管理含义 |
+|---|---|
+| 户籍在辖区、人住区外 | 属地在册，但日常随访必须依托**居住地**精防机构，只按户籍随访会落空 |
+| 户籍和居住都在区外 | **流出人口**，需与居住地机构信息交换，确认对方已纳入管理，避免“两头空” |
+
+只说"现住址是 XX"会把最需要跟进的那件事藏起来。同一批人间流向同一区时，建议合并成一次跨区对接。
+
 ## 日常命令（在 ~/smd_db/ 下）
 
 | 操作 | 命令 |

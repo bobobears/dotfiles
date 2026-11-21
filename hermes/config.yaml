@@ -1,11 +1,11 @@
 model:
-  default: deepseek-flash
-  provider: deepseek
+  default: qwen3.8-27b
+  provider: lmstudio
 providers:
   lmstudio:
     api: http://127.0.0.1:1234/v1
     api_key: not-needed
-    default_model: qwen3.8-27b@q8_0
+    default_model: qwen3.8-27b
     name: lmstudio
     context_length: 65536
   default: lmstudio
@@ -610,7 +610,7 @@ paste_collapse_threshold_fallback: 5
 paste_collapse_char_threshold: 2000
 computer_use:
   cua_telemetry: false
-_config_version: 53
+_config_version: 54
 group_sessions_per_user: true
 platform_toolsets:
   cli:

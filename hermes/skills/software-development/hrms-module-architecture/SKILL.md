@@ -891,6 +891,8 @@ curl -s http://HOST:PORT/openapi.json | python3 -c "import sys,json; [print(p) f
 
 **典型场景**：首页只查 `department`/`position`，但编辑表单将部门/岗位存到了 `admin_dept`/`admin_position`/`tech_dept`/`tech_position`。修复方式：在首页路由中做字段组合（优先取 `department`，为空时从 `admin_*`+`tech_*` 组合）。
 
+**本项目定式**：部门一律用 `COALESCE(department, admin_dept, '未分配')` 取，保证未填细分字段的员工不显示空白部门。
+
 ### 工资表编辑页修改后界面数字不更新的 DOM 陷阱
 
 **现象**：用户在工资表编辑页修改基本工资（如 2800 → 1450），弹窗输入框确认后，后端 API 返回成功，数据库已更新，但**表格中该单元格的显示数字不变**。刷新页面后才看到新值。

@@ -1,6 +1,6 @@
 ---
 name: stock-screener
-description: "Use when the user asks to screen/filter/search A-share stocks by quantitative criteria: market cap, volume ratio, ROE, price trend, or any combination. Covers data sources (Tencent, Sina, Tushare, 同花顺), step-by-step filtering pipeline, and reusable scripts."
+description: "Use when screening A-share stocks by volume/trend/ownership."
 version: 1.0.0
 author: Hermes Agent
 license: MIT
@@ -87,9 +87,9 @@ def get_tencent_batch(codes):
                 'code': parts[2],
                 'name': parts[1],
                 'price': float(parts[3]) if parts[3] else 0,
-                'pct': float(parts[38]) if len(parts)>38 and parts[38] else 0,      # 涨跌幅%
+                'pct': float(parts[32]) if len(parts)>32 and parts[32] else 0,      # 涨跌幅%
                 'circ_mv': float(parts[44]) if len(parts)>44 and parts[44] else 0,   # 流通市值(亿)
-                'vol_ratio': float(parts[46]) if len(parts)>46 and parts[46] else 0, # 量比
+                'vol_ratio': float(parts[49]) if len(parts)>49 and parts[49] else 0, # 量比
             })
         time.sleep(0.2)
     return results
@@ -101,10 +101,13 @@ def get_tencent_batch(codes):
 | 3 | 现价 | 元 |
 | 4 | 昨收 | 元 |
 | 5 | 今开 | 元 |
-| 38 | 涨跌幅 | % |
-| 44 | 流通市值 | 亿 |
-| 46 | 量比 | — |
 | 29 | 时间戳 | yyyyMMddHHmmss |
+| 32 | **涨跌幅** | % |
+| 38 | 换手率 | % |
+| 44 | 流通市值 | 亿 |
+| 49 | **量比** | — |
+
+**索引必须实测校准，不要照抄任何一份表**：字段位会随接口版本漂。取到数后先打印一只股票的整行，用「涨跌幅」和「流通市值」跟 K 线或行情页交叉核对——这两项最容易验证，对上了其余索引才可信。索引错位不会报错，只会静默算出垃圾值。
 
 ### 3️⃣ Tushare — 历史K线（趋势/均线）
 
@@ -140,6 +143,18 @@ roe = df['净资产收益率'].iloc[0]  # 最新一期ROE
 
 返回包含 25+ 财务指标：净利润、营收、每股收益、净利率、毛利率、**净资产收益率（ROE）**、资产负债率等。
 
+### 5️⃣ 东财 F10 — 实际控制人/股权属性（筛"国资/央企/民营"必用）
+
+```python
+# mkt = 'SH' if code.startswith('6') else 'SZ'
+url = f'https://emweb.securities.eastmoney.com/PC_HSF10/ShareholderResearch/PageAjax?code={mkt}{code}'
+# headers 必须带 Referer: https://emweb.securities.eastmoney.com/
+ctrl = (d['sjkzr'][0].get('HOLDER_NAME') or '')    # 实际控制人
+ top1 = (d['sdltgd'][0].get('HOLDER_NAME') or '')  # 第一大流通股东
+```
+
+**`CompanySurvey/PageAjax` 只给工商基本资料（法人/注册地/经营范围），没有实际控制人字段**；`sjkzr` 只在 `ShareholderResearch` 里有。关键词表、央企排除、间接控股判定见 `references/ownership-and-technicals.md`。
+
 ## Filtering Pipeline
 
 ```
@@ -154,11 +169,16 @@ roe = df['净资产收益率'].iloc[0]  # 最新一期ROE
   ├─ Step 4: 同花顺获取 ROE
   │         (只查粗筛后的前30-50只，避免超时)
   │
-  ├─ Step 5: Tushare日K线 → 均线趋势分析
-  │         (只查ROE≥阈值的股票)
+  ├─ Step 5: 日K线 → 均线/MACD/放量 技术形态
+  │         (只查粗筛后的几十到几百只)
   │
-  └─ Step 6: 输出最终推荐
+  ├─ Step 6: 东财F10 → 实际控制人/股权属性
+  │         (只查技术面已通过的，最慢，务必最后)
+  │
+  └─ Step 7: 输出最终推荐
 ```
+
+**顺序原则（决定总耗时）**：批量行情最便宜（5223 只约 53 次请求、15 秒内完成）→ 日K线每只一次（分钟级）→ 东财F10 每只一次且限速敏感（最慢）。所以**先用批量行情把候选压到几百只以内，再逐只取K线，最后只对技术面已通过的几十只查股权属性**。
 
 ### 常用筛选阈值
 
@@ -184,9 +204,11 @@ conditions = {
 6. **千股批量：** 腾讯API单次可查100只，~5000只需52次请求，总耗时约15秒
 7. **ST过滤：** ST股量比可能异常高(几百)，必须在筛选前过滤掉
 8. **测试日无数据：** 周末/节假日Tushare日线无数据。用 `is_trade_date=pro.trade_cal(start_date=...)` 检查
-9. **Tushare `daily_basic` 无量比：** 免费版 Tushare 调用 `daily_basic(volume_ratio=True)` 返回的 `volume_ratio` 字段全部为 `None`。量比数据不能从 Tushare 获取，必须用腾讯API（`qt.gtimg.cn` 字段[46]）作为来源
-10. **腾讯K线API不可靠：** `web.ifzq.gtimg.cn/appstock/app/kline/mkline` 和 `fqkline/get` 接口返回 `"bad params"` 或 `"param error"`，无法获取历史日K线。备用方案：① 搜狐 `q.stock.sohu.com/hisHq`（偶尔可用）；② Tushare `pro.daily()`（最可靠，但需注意限速）；③ 通达信 `.day` 文件解析（离线最快）
-11. **搜狐K线不稳定：** `q.stock.sohu.com/hisHq` 也经常断开或返回空数据。趋势分析建议优先走 Tushare `daily` API，搜狐仅作备用
+9. **Tushare `daily_basic` 无量比：** 免费版 Tushare 调用 `daily_basic(volume_ratio=True)` 返回的 `volume_ratio` 字段全部为 `None`。量比数据不能从 Tushare 获取，必须用腾讯API（`qt.gtimg.cn` 字段[49]）作为来源
+10. **日K线走腾讯 proxy 域名 + 完整 UA：** `proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=sh600519,day,,,80,qfq` 最稳，返回 `data.<mk+code>.qfqday`，每行 `[日期,开,收,高,低,成交量(手),{},换手,额]`。`web.ifzq.gtimg.cn/appstock/app/fqkline/get` 同格式可用，但**必须带完整浏览器 UA 且 datalen 写足（≥60）**；用简易 UA 直连 urllib 会 HTTP 501，连续请求上百次后返回空串。**用 `curl -sL -A "<完整浏览器UA>" -H 'Referer: https://finance.qq.com/'` 走 subprocess，比 urllib 少踩两类坑**
+11. **新浪日K线作备用源，注意成交量单位：** `money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh600519&scale=240&ma=no&datalen=60` 返回 `[{day,open,high,low,close,volume}]`。**新浪 volume 单位是股、腾讯是手**，跨源混算放量倍数会差 100 倍。`q.stock.sohu.com/hisHq` 频繁空响应，不要作主力
+12. **股权属性核查放最后：** 东财 F10 每只一次请求且最慢，只在技术面已筛选出的几十只上做；顺序反了会跑几个小时（详见 `references/ownership-and-technicals.md`）
+13. **验证「某类股票在这个时段有行情」这类假设，必须落到个股，绝不能用指数：** 指数是几百只票的加权，一两只票的年底脉冲会被彻底稀释，只能得出「无超额收益」的错误结论——而且这个错误结论看起来极有说服力。正确做法是取用户点名的个股逐年算「期间最高涨幅」与「峰值日期」，而不是「期末收盘涨跌」。方法详见 `references/seasonal-pattern-verification.md`
 
 ## Verification Checklist
 
@@ -197,6 +219,9 @@ conditions = {
 - [ ] 排除了北交所(8开头)和ST股
 - [ ] 量比>1.5 不是异常值（排除日线第一次交易的股）
 - [ ] 所有API调用有足够的 time.sleep 防限速
+- [ ] **用 K 线最后一根的日期确认"今天"是哪天**——“本周”这类相对区间一律以此为准，不要凭会话开始日期或记忆推算
+- [ ] 股权属性关键词已覆盖变体（"国有资产监督管理局"等）、已排除国务院国资委（央企）
+- [ ] 放量倍数在同一数据源内计算（新浪股 / 腾讯手 不可混用）
 - [ ] 输出格式清晰，每只股附带推荐理由
 
 ## One-Shot Recipe: 完整选股脚本
@@ -210,3 +235,5 @@ cd /path/to/project && source venv/bin/activate && python3 /tmp/screener_ultimat
 如需修改筛选条件，编辑脚本头部的 `conditions` 字典即可。
 
 > 📖 所有API的返回格式、字段索引、响应示例详见 `references/data-sources.md`
+> 📖 股权属性判定规则、MACD/放量口径与完整流水线骨架详见 `references/ownership-and-technicals.md`
+> 📖 季节性/行为模式假设的验证方法（个股粒度、期间最高涨幅、峰值日期）详见 `references/seasonal-pattern-verification.md`
