@@ -475,6 +475,8 @@ Hermes injects project-level instructions into the system prompt by reading cont
 
 `SOUL.md` (in `$HERMES_HOME`) is independent and always loaded when present — it sets the agent's identity, not project rules.
 
+A `.hermes.md` placed directly in the **home directory** (e.g. `~/.hermes.md`) loads for **any session whose cwd is under `$HOME`** — the parent-walk finds it as the nearest context file before reaching any project git root. Use it for standing rules that must apply across all projects (e.g. privacy constraints on sensitive-data tasks), not for project-specific rules (those belong in the project's own `.hermes.md` or `AGENTS.md`).
+
 ### Pick the right one
 
 - **Use `.hermes.md`** when you want Hermes-specific behavior that lives above the cwd (root + subtree), or when you want rules to inherit from a parent directory. The parent walk stops at the git root, so a home-level `.hermes.md` won't leak into every project (a git repo's root is the boundary).

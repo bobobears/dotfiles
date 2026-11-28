@@ -570,7 +570,7 @@ LM Studio 已停用（无 systemd 单元、无 autostart，不会自己回来）
 |------|-------------|------|
 | 引擎 | `~/.local/share/llama.cpp/llama-server`（含 `libllama*.so`） | 从 LM Studio 后端目录 `cp -a` 复制，脱离 App 自动更新 |
 | 模型 | `~/models/qwen3.8-27b/Qwen3.8-27B-Q8_0.gguf` | 已移出 `~/.lmstudio/models/` |
-| 服务 | `llama-server.service`（user，enabled） | `127.0.0.1:1234`，别名 `qwen3.8-27b@q8_0,qwen3.8-27b`，`-np 1`、`--fit on`、`-rea off` |
+| 服务 | `llama-server.service`（user，enabled） | `127.0.0.1:1234`，别名 `qwen3.8-27b@q8_0,qwen3.8-27b`，`-np 1`、`--fit on`、`-rea off`、`--mmproj`（支持 vision_analyze 看图，2026-11-17 加） |
 | 启动包装 | `~/.local/bin/llama-run.sh` | 先跑预检，再 `exec` 引擎 |
 | 加载预检 | `~/.local/bin/mem-precheck.sh` | 可用内存 < 55GiB → 退出码 78，拒绝加载 |
 | 看门狗 | `mem-guard.timer` + `mem-guard.service`（user，enabled） | 每分钟采样统一内存并分级处置 |
@@ -609,6 +609,7 @@ hermes config set model.default qwen3.8-27b@q8_0
 - **成本预期**：agent 系统提示 + AGENTS.md 实占 **约 27.6k tokens**（65356 窗口的一半），首轮 prefill 约 38s（723 tok/s），后续靠前缀缓存才快；生成固定 8 tok/s。适合低频/批量任务，不适合高频对话。
 - **作用范围**：`model.*` 是全局默认，飞书/微信/企微网关都跟随（它们没有 model 覆盖）——但 **hermes-gateway 只在启动时读配置**，不重启则仍用旧 provider；重启会打断运行中的 cron 任务。桌面端新开会话即生效，已开的会话沿用启动时的模型。**已显式 pin `provider`+`model` 的 cron 任务不跟随全局**（`hermes cron edit <id> --model <id>` 即 pin），也不会被 drift 保护跳过——把全局切到本地慢模型时它们仍走云端，这是预期行为，别当成故障去“修”。
 - 切回：`hermes config set model.provider deepseek && hermes config set model.default deepseek-flash`（2026-11-06 起不再设置 model.context_length，窗口随 provider 声明自动恢复 1M）。
+- **全局默认 ≠ 本地模型**（2026-11-18 教训）：`model.provider=lmstudio` 只影响交互式会话；cron/子代理默认仍走 deepseek，cron prompt 里写的「本地模型」指 `http://127.0.0.1:1234` 端点（见 cron `c1da698090bf`），与全局默认无关。改全局默认不会让 cron 改道，改 cron 行为要改 cron prompt。
 
 ### 网关自重启（本机实测 2026-11-06）
 

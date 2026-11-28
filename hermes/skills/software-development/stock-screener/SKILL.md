@@ -209,6 +209,30 @@ conditions = {
 11. **新浪日K线作备用源，注意成交量单位：** `money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh600519&scale=240&ma=no&datalen=60` 返回 `[{day,open,high,low,close,volume}]`。**新浪 volume 单位是股、腾讯是手**，跨源混算放量倍数会差 100 倍。`q.stock.sohu.com/hisHq` 频繁空响应，不要作主力
 12. **股权属性核查放最后：** 东财 F10 每只一次请求且最慢，只在技术面已筛选出的几十只上做；顺序反了会跑几个小时（详见 `references/ownership-and-technicals.md`）
 13. **验证「某类股票在这个时段有行情」这类假设，必须落到个股，绝不能用指数：** 指数是几百只票的加权，一两只票的年底脉冲会被彻底稀释，只能得出「无超额收益」的错误结论——而且这个错误结论看起来极有说服力。正确做法是取用户点名的个股逐年算「期间最高涨幅」与「峰值日期」，而不是「期末收盘涨跌」。方法详见 `references/seasonal-pattern-verification.md`
+14. **逐只取数一律并发，串行会把分钟级任务拖成小时级：** 日K线和东财F10都是「每只一次 HTTP」，串行约 0.3~0.5 秒/只，3000 只就要 20~30 分钟；`ThreadPoolExecutor(max_workers=10~12)` 下 3043 只 K 线约 **37 秒**、71 只 F10 约 **10 秒**。三个配套要求：① 每个 worker 内部自己 try/except 并返回 `None`，**绝不让异常冒出**——一个坏票会中断整批；② 用 `as_completed` 收集后统一排序，不依赖提交顺序；③ 分批跑并**每批落盘一个 JSON**（如 `/tmp/k_0_1000.json`），超时或中断时已完成的部分不丢。并发别超过 12——20+ 会开始出现空响应。
+15. **筛选链路必须按「成本从低到高」串起来，且每步都把候选数压掉一个数量级：** 实测一条可用链路是 5223 只 →（批量行情：市值/量比/涨跌，15s）→ 3000 只 →（并发日K：区间涨幅/量能/MACD，40s）→ 71 只 →（并发F10：实控人）→ 15 只。**反过来先查股权属性会跑几小时**。每步都把中间结果写 JSON 到 `/tmp`，出错时能从断点重跑而不必重头来。
+16. **量价条件必须配一个「谁在买」的条件，否则会挑出一堆派发股：** MACD+放量+收阳全部满足只说明「有人在动」，不说明「有人在吸」。加一层筹码条件（股东户数环比下降）后，实测能直接把「放量上涨但股东户数暴增」的票剃掉——那一批里被剔的几只涨幅、量能、零轴位置全部合格。筹码口径见 `references/ownership-and-technicals.md` 第六节。
+
+## 把筛选结果变成每日监控
+
+用户筛完常常会说「每天收盘后跑一下这些票」。用 Hermes cron 的 `no_agent` 模式（纯脚本，不走 LLM，秒级且几乎零成本）：
+
+```python
+cronjob_manage(action='create', name='<任务名>', schedule='30 15 * * 1-5',
+               script='<脚本名>.py', workdir='/home/bobobears/dsa',
+               no_agent=True, deliver='origin', wrap_response='off')
+```
+
+- **脚本必须放在 `~/.hermes/scripts/`**，`script` 只填文件名；传绝对路径或 `dsa/` 下的路径会被拒。
+- **软链会被判定为路径穿越而拒绝**——只能把文件**复制**过去（修改后记得反向同步一份到工作目录）。
+- `no_agent: True` 下 **stdout 原样投递，空输出=什么都不发**。利用这一点做「无信号不打扰」。
+- **年度季节性任务加日期守卫**，不要指望 cron 表达式能表达「11/1–12/10」这种跳月区间：cron 写 `30 15 * 11,12 1-5`（11–12 月全部工作日），脚本内部卡窗口，窗外直接 `return` 静默：
+  ```python
+  today = datetime.now().strftime('%Y-%m-%d')
+  if not ('11-01' <= today[5:] <= '12-10'): return
+  ```
+- **写年份要取当下，不能写死**：`f'{datetime.now().year}-11-01'`。写死 `'2026-11'` 到明年就静默失效，而且不会报错。
+- **慢变数据（股东户数等季报级指标）加缓存**，别每天重打一遍请求。
 
 ## Verification Checklist
 

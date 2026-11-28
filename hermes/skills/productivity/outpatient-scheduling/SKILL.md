@@ -95,7 +95,18 @@ agent_created: true
 
 生成脚本包含完整的排班数据、样式设置和三项审计验证。输出路径为 `/home/bobobears/下载/排班表_2026年X月.xlsx`。
 
+**2026-11 起**：使用通用脚本 `scripts/monthly_schedule_gen.py`（见下方"月度 cron 自动排班"章节），不再逐月手写脚本。
+
 - `scripts/audit_schedule.py` — **通用审计脚本**（任意月份的 xlsx 都可用）：`python3 scripts/audit_schedule.py <xlsx路径>`。校验同日早≠晚、无连续同班、休假顺序(五=备班人/六=周五早班/日=周五晚班)、周一~周四有备班且五六日无备班、每日早晚班覆盖，并输出每人班次统计。交付前必跑。
+- `scripts/monthly_schedule_gen.py` — **通用月度排班生成器**（2026-11 起使用）：`python3 monthly_schedule_gen.py <YYYY-MM>`。从上月排班表读取月末状态，自动推导本月排班，生成 Excel 到 ~/下载/门诊排班/。含完整审计验证。**每月 20 号 cron 任务自动调用此脚本**。
+
+## 月度 cron 自动排班（2026-11-25 建立）
+
+- **cron 任务**：`outpatient-schedule-monthly`，每月 20 号 10:00 触发
+- **流程**：skill 指导 → 运行 `monthly_schedule_gen.py <YYYY-MM>`（下月） → 审计 → 保存 xlsx + 转 PDF → 微信提醒
+- **输出目录**：`~/下载/门诊排班/`（文件名 `排班表_YYYY年M月.xlsx` + `.pdf`）
+- **衔接规则**：自动从上月排班表读取末月状态，跨月自然周备班人员不变
+- **注意**：12 月 20 号生成的是 12 月排班（当月），不是下月。每月 20 号生成的是**下月**排班。
 
 ## Excel 交付与预览兼容性（必做）
 

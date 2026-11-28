@@ -143,6 +143,12 @@ git rev-parse HEAD  # 记下最新的 commit SHA
   git config --global --unset url."https://ghproxy.net/https://github.com/".insteadOf
   ```
 - **技能数量变化**：备份技能时如果新增/删除了技能，`skills-list.txt` 会自动更新
+- **`cp -r` 不会删除已从源移除的技能**：技能被删除/改名后，备份目录里的旧副本会一直残留（曾积累 9 个陈旧副本）。每次备份后必须做镜像核对并清理：
+  ```bash
+  comm -13 <(cd ~/.hermes/skills && ls -d */ | tr -d '/' | sort) \
+           <(cd ~/dotfiles/hermes/skills && ls -d */ | tr -d '/' | sort)
+  # 输出即仓库里的残留副本，git rm -r --cached + rm -rf 后单独提交
+  ```
 - **复制技能目录不要带隐藏项**：技能本体用 `cp -r ~/.hermes/skills/* ~/dotfiles/hermes/skills/`（`*` 不含隐藏项）。若图省事用 `skills/.`，会把 `.usage.json`、`.locks/`、`.curator_backups/`、`.curator_state`、`.hub/`、`*.tmp` 等**运行时状态**一并复制进来污染仓库——`.gitignore` 已忽略这些路径，且备份后应 `rm` 掉已复制的工作树副本
 - **gh 认证失效不影响推送**：`gh auth status` 可能报 keyring token invalid，但 `origin` 走 SSH（`git@github.com:bobobears/dotfiles.git`），只要 `ssh -T git@github.com` 认证通过即可正常 push，无需重新 `gh auth login`
 - **`dconf dump /org/gnome/terminal/` 在本机返回空**：属正常现象（与提交版本的 0 字节一致），不是回归，不必排查

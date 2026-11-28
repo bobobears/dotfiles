@@ -10,7 +10,7 @@ salary_basics: 8分类41条。加班一般50/节日100/春节160元/天。公积
 §
 HRMS admin 账号密码: admin / admin123（SHA256 哈希存于 db/hrms.db users 表）。数据库路径: /home/bobobears/hrms/db/hrms.db（非 backend/employees.db，后者为空文件）。systemd user service 位于 ~/.config/systemd/user/hrms.service，已修复 User= 指令问题。
 §
-本地Qwen长上下文可卡死~57分钟(流中断自动切回deepseek)；vision/标题辅助任务走lmstudio会全超时；股票cron(c1da698090bf)固定deepseek-flash。DeepSeek官方仅两个id: deepseek-flash(=V4.1-Flash,1M,多模态)、deepseek-v4-pro；deepseek-v4-flash是旧版号别名，deepseek-chat/-reasoner已退役(靠本地重映射救)
+本地qwen3.8-27b@q8_0(vision)；11-24上下文64K→128K：llama -c 393216(-np 3,slot 131072)+Hermes context_length 131072；118K tokens实测201s通过，KV+2.2G安全。cron固定deepseek-flash，改provider不影响cron
 §
 HRMS病/事假日工资基数=(基本工资+岗位+技能+工龄+行政+特殊补助)/21.75；deduct_*_day=0按比例(事假全额/病假30%)，>0为固定金额
 §
@@ -22,7 +22,7 @@ HRMS考勤结算：api_batch_settle_attendance 用 round(float()*rate,2) 非 int
 §
 HRMS 工资表固定排序(27人)由 employees.display_order 字段决定，名单见库内
 §
-用户偏好：先看效果再决定下一步；Piper zh_CN-huayan-medium在~/.hermes/cache/piper-voices/（piper下载器硬编码hf.co，国内不可用）
+用户偏好：先看效果再决定。门诊排班cron 6c05ac36dc6f（每月20号10:00生成下月表→微信，脚本outpatient-scheduling skill monthly_schedule_gen.py，hrms/venv python，输出~/下载/门诊排班/）
 §
 GGUF/大模型下载走ModelScope：文件列表 /api/v1/models/{repo}/repo/files?Revision=master&Recursive=true，直链 /models/{repo}/resolve/master/{文件}。aria2c加UA；预分配大小会假装完成，须sha256验证
 §
@@ -48,4 +48,4 @@ Hermes web 后端=tavily(密钥在.env)，firecrawl 作 keyless 兜底；排障�
 §
 知识库入库工作流偏好：先出待入库清单→用户确认→批量执行，不自动入库（2026-11-03 用户纠正）
 §
-【年度任务】每年11/1-12/10工作日15:30跑「地方国资年底冲量监控」cron 56d413f4c297(no_agent,脚本~/.hermes/scripts/gz_dec_monitor.py，dsa下同名同步)，15只地方国资，判据DIF占价≤1.5%+3日/20日量≥1.3+收阳+11月未大涨。用户投资逻辑(2026-11实证)：地方国资委每地选1-2只票年底做差价补小额缺口(非减持)。红旗连锁/黔源电力/海信家电8年24样本18个(75%)期间最高涨幅>5%，平均+18.9%/+9.5%/+17.5%，收涨仅62.5%、峰值集中12/13-12/31→卖点12月中下旬。历史8/8：国风新材(合肥国资,+33.7%)、皖通高速(安徽国资,+17.2%)。安徽/合肥系命中率最高。指数级分析(国企改革指数)会抹平个股脉冲，不适用
+【年度任务】每年11/1-12/10工作日15:30跑「地方国资年底冲量监控」cron 56d413f4c297(no_agent,~/.hermes/scripts/gz_dec_monitor.py=dsa同名同步)，监15只地方国资，判据=DIF占价≤1.5%+3日/20日量≥1.3+收阳+11月未大涨+筹码集中(东财F10 gdrs股东户数：↓=吸筹↑=派发，缓存7天)。逻辑(实证)：地方国资委每地选1-2只票年底做差价补小额缺口(非减持)。红旗/黔源/海信8年24样本18个(75%)期间最高涨幅>5%(均值+19/+9.5/+17.5%)，收涨仅62.5%、峰值集中12/13-12/31→卖点12月中下旬。历史8/8：国风新材(合肥,+33.7%)、皖通高速(安徽,+17.2%)。安徽/合肥系命中最高。指数级分析不适用

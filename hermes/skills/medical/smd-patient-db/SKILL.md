@@ -53,7 +53,10 @@ metadata:
 1. 校验身份证：18位 + 校验位（权重 [7,9,10,5,8,4,2,1,6,3,7,9,10,5,8,4,2]，模11查 "10X98765432"）；性别=第17位奇男偶女，出生日期=7-14位。
 2. 查重：`SELECT id FROM patients WHERE name=? OR id_card=?`。
 3. INSERT patients：`seq_no=max+1, town='华中', institution='华中中心', status='在册'`（户籍地=现住址时两字段同值），remark 记"YYYY-MM-DD 新增管理对象"。
+   - **`diagnosis` 是 NOT NULL**：金医生口报时常漏报诊断，直接传 NULL 会 IntegrityError 整笔失败。按库内惯例（近期新增均为"精神分裂症"）补默认值，并在回复中**主动说明是暂填、请他确认或改**；他报了别的诊断就按报的填。
+   - 写库前先备份：`cp smd.db smd.db.bak-<YYYYMMDD>-before-<姓名>`。
 4. INSERT change_log（action='add'，new_value 摘要关键信息）。
+   - **`forms_schema.py` 是模块级直接执行**（import 即连库建表/迁移），**没有 `ensure_schema()` 可 import**（会 ImportError）；库表已幂等，直接 `python3` 执行脚本即可。
 5. 验证：`python3 smd.py show <姓名>` + `sqlite3 smd.db "SELECT status, COUNT(*) FROM patients GROUP BY status;"`，报告在册总数变化。
    - **剂量单位笔误**：用户口报剂量常把 mg 打成 ng（如"晚25ng"）。录入前按药品规格+临床常规判断单位，修正为 mg 后**报告时主动说明修正**，让用户确认（氯氮平片 25mg 规格下"晚25ng"实为 25mg）。
 6. **必填四表**（金医生规定）：每个新增管理对象必须补齐 表5知情同意(documents) / 表6基本信息(personal_info) / 表7补充表(info_supplement) / 表8随访记录(follow_up_records)。用户报信息时若含这些表的字段就一并录入；缺的提醒金医生补。用 `python3 smd.py forms --name <姓名>` 核查该人四表是否齐全。
@@ -90,6 +93,9 @@ metadata:
 - **只查 `smd.db` 的 patients 表**（`SELECT ... WHERE name LIKE '%X%'`），不扫 Excel、不扫备份、不列四表、不给建议
 - 回复**一句话**：「**有**」（可附管理序号/状态）或「**没有**」。不要输出表格、长报告、后续建议
 - 他需要详情时会明确说「查一下 X」或「X 的档案」
+- **查无此人时加一行「同姓名单」**：回复「没有」后，附上 `SELECT seq_no,name,gender,status FROM patients WHERE name LIKE '<姓氏>%'` 的结果（一两行内），并顺带查一下**同音异字的常见变体**（婧/静、玲/琳/林/龄）。
+  - 理由：姓名靠口述或手写传入，金医生问到库里没有的人时，十有八九是**字记错了**，而不是人不在管。列出同姓名单他一眼就能认出来，不用再多跑一轮；只回"没有"等于把球又踢回去。
+  - 同姓人多时按 seq_no 升序紧凑排列（`序号3 张皓楠 男 在册` 一行一人），不展开成表格、不补其他字段。
 
 ## 查询「住院人数」（别只查 hospitalization_status）
 
@@ -202,7 +208,7 @@ FROM patients WHERE name = ?;
 
 ## 导出注意事项
 
-- 样式模板 `.bak`：`~/下载/精神障碍管理/在册基本信息（华中）8.20.xls.bak`（make_table.py 的 BAK/OUT_DEFAULT 已指向此路径；若再报 FileNotFoundError，先 find 定位 .bak 实际位置）。
+- 样式模板 `.bak`：`~/下载/精神障碍管理/2026/在册基本信息（华中）8.20.xls.bak`（2026-11-27 核实实际位置在 2026/ 子目录下；**make_table.py 源码里 BAK 仍指向根目录，该路径已失效**，跑 make_table.py/smd.py export 报 FileNotFoundError 时先 find 定位）。若再报 FileNotFoundError，先 find 定位 .bak 实际位置。
 - 导出时 DB 行数 > .bak 数据区行数会打印提示——正常现象（新增人员超出模板行数），非错误。
 - **模板本身可能已损坏**：`.bak`/`.xls` 模板被其他程序另存或复制后可能丢失全部边框/字体（xlrd 读到 0 个边框格、字体变 Arial 而非仿宋）。**导出后必须 openpyxl 读回验证**（逐行检查数据区 20 列四边 border.style 非空，抽查字体）——0/2180 有边框就是模板坏了，不是代码问题。修复：从 `~/.hermes/attachments/` 找同名单的原始文件（附件目录保留用户上传的原版），替换 `.bak` 后重跑。
 - **新增行必须格式统一、纳入表格外边框**（金医生明确要求）：.bak 尾部存在"有名有框"之后的无边框空行，DB 新人员落到这些位置时不能取模板原样式。make_table.py 已实现回退逻辑：`_has_border()` 判定该位置在模板里有无边框 → 无则整行逐列沿用 `base_row`（最后一个有边框且有姓名的数据行）的字体/填充/边框/对齐，且 `n_out_rows = max(sh.nrows, 3+len(db_rows))` 防止静默丢行。若再出现新增行无框或样式不一致，先查这段逻辑是否被改动；验证方法：openpyxl 读导出文件，逐行检查 20 列四边 border.style 非空。
