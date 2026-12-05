@@ -22,13 +22,13 @@ HRMS考勤结算：api_batch_settle_attendance 用 round(float()*rate,2) 非 int
 §
 HRMS 工资表固定排序(27人)由 employees.display_order 字段决定，名单见库内
 §
-用户偏好：先看效果再决定。门诊排班cron 6c05ac36dc6f（每月20号10:00生成下月表→微信，脚本outpatient-scheduling skill monthly_schedule_gen.py，hrms/venv python，输出~/下载/门诊排班/）
+用户偏好：先看效果再决定。门诊排班cron 6c05ac36dc6f（每月20号10:00生成**下月**表→微信，12/20→2027-01表，脚本monthly_schedule_gen.py，hrms/venv python，输出~/下载/门诊排班/）
 §
 GGUF/大模型下载走ModelScope：文件列表 /api/v1/models/{repo}/repo/files?Revision=master&Recursive=true，直链 /models/{repo}/resolve/master/{文件}。aria2c加UA；预分配大小会假装完成，须sha256验证
 §
 GitHub Releases 镜像：ghproxy.com 超时不可用，ghfast.top 可用且快
 §
-重型精神障碍患者库:~/smd_db/(smd.db+smd.py),新增先查 change_log 同姓同名防重，再INSERT patients(seq_no=max+1)+change_log留痕。seq_no管理序号,花名册呈现号导出重编勿混;.bak在~/下载/精神障碍管理/。只用本地模型。导出新增行须格式统一纳入外边框(make_table base_row回退)。国标14表已建库(forms_schema.py);每新增对象必填四表:5知情同意/6基本信息/7补充表/8随访记录,smd.py forms核查
+重型精神障碍患者库:~/smd_db/(smd.db+smd.py),建库2026-08-25(首批105人)。新增先查change_log同姓同名防重,再INSERT patients(seq_no=max+1)+change_log留痕。seq_no管理序号,花名册呈现号导出重编勿混;.bak在~/下载/精神障碍管理/。只用本地模型。导出新增行须格式统一纳入外边框(make_table base_row回退)。国标14表已建库(forms_schema.py);每新增对象必填四表:5知情同意/6基本信息/7补充表/8随访记录,smd.py forms核查
 §
 公卫工作量统计表：~/private_db/knowledge/medical/工作量统计/YYYY年M月公卫工作量统计表.xlsx，录入后同步~/下载/精神障碍管理/YYYY.M/同名文件。列：序号|时间|姓名|档案录入(份)|电话访视(次)|上门访视(次)|其他；新增患者记"其他"列"新增N份"，不编造未汇报条目
 §
@@ -36,7 +36,7 @@ GitHub Releases 镜像：ghproxy.com 超时不可用，ghfast.top 可用且快
 §
 Hermes web 后端=tavily(密钥在.env)，firecrawl 作 keyless 兜底；排障见 skill: hermes-web-search-backend
 §
-企微机器人显示名『小卫』(改名只在企微后台)。群chatid=wr7Gw1CwAAEFxK5lWVLCSXk6NC-rnVKg(华中路中心,单位办公群仅办公事务,禁股票/私人话题)。群规矩写platforms.wecom.channel_overrides.<群id>.system_prompt(网关层)。group_policy=allowlist仅bobobears;群内只收@被动回复,主动推送需另建webhook
+企微机器人显示名『大卫』(config system_prompt自称大卫，企微后台改名)。群chatid=wr7Gw1CwAAEFxK5lWVLCSXk6NC-rnVKg(华中路中心,单位办公群仅办公事务,禁股票/私人话题)。群规矩写platforms.wecom.channel_overrides.<群id>.system_prompt(网关层)。group_policy=allowlist仅bobobears;群内只收@被动回复,主动推送需另建webhook
 §
 本机桌面=xrdp DISPLAY :10(2560x1440，单屏)。输入法 fcitx4 由 systemd 用户单元 fcitx-ime.service 常驻，勿在网关内启动(网关重启即丢)
 §
@@ -49,3 +49,5 @@ Hermes web 后端=tavily(密钥在.env)，firecrawl 作 keyless 兜底；排障�
 知识库入库工作流偏好：先出待入库清单→用户确认→批量执行，不自动入库（2026-11-03 用户纠正）
 §
 【年度任务】每年11/1-12/10工作日15:30跑「地方国资年底冲量监控」cron 56d413f4c297(no_agent,~/.hermes/scripts/gz_dec_monitor.py=dsa同名同步)，监15只地方国资，判据=DIF占价≤1.5%+3日/20日量≥1.3+收阳+11月未大涨+筹码集中(东财F10 gdrs股东户数：↓=吸筹↑=派发，缓存7天)。逻辑(实证)：地方国资委每地选1-2只票年底做差价补小额缺口(非减持)。红旗/黔源/海信8年24样本18个(75%)期间最高涨幅>5%(均值+19/+9.5/+17.5%)，收涨仅62.5%、峰值集中12/13-12/31→卖点12月中下旬。历史8/8：国风新材(合肥,+33.7%)、皖通高速(安徽,+17.2%)。安徽/合肥系命中最高。指数级分析不适用
+§
+cron通知统一走飞书

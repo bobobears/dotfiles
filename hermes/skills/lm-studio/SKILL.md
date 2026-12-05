@@ -636,7 +636,7 @@ Shows all installed models, their quantization variants, and current `loaded_ins
 ```bash
 curl -s -X POST http://127.0.0.1:1234/api/v1/models/load \
   -H "Content-Type: application/json" \
-  -d '{"model":"qwen/qwen3.5-35b-a3b"}'
+  -d '{"model":"<当前模型id>"}'   # 先 curl http://127.0.0.1:1234/v1/models 取真实 id
 ```
 
 Response includes `load_time_seconds` and `"status": "loaded"`. Loading a model that's already loaded is a no-op (re-uses the instance).
@@ -648,7 +648,7 @@ When JIT (just-in-time model loading) is disabled in `http-server-config.json`, 
 ```bash
 curl -s -X POST http://127.0.0.1:1234/api/v1/models/unload \
   -H "Content-Type: application/json" \
-  -d '{"model":"qwen/qwen3.5-35b-a3b"}'
+  -d '{"model":"<当前模型id>"}'
 ```
 
 Useful before loading a different large model to free unified memory.
@@ -658,7 +658,7 @@ Useful before loading a different large model to free unified memory.
 ```bash
 curl -s -X POST http://127.0.0.1:1234/api/v1/models/load \
   -H "Content-Type: application/json" \
-  -d '{"model":"qwen/qwen3.5-35b-a3b","configOverrides":{"defaultContextLength":16384}}'
+  -d '{"model":"<当前模型id>","configOverrides":{"defaultContextLength":16384}}'
 ```
 
 Useful for temporarily reducing context on memory-constrained systems without editing `settings.json`.
@@ -719,5 +719,5 @@ curl -s http://127.0.0.1:1234/v1/models | python3 -m json.tool
 # Quick inference test
 curl -s http://127.0.0.1:1234/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"qwen/qwen3.5-35b-a3b","messages":[{"role":"user","content":"Hi"}],"max_tokens":20}'
+  -d '{"model":"<当前模型id>","messages":[{"role":"user","content":"Hi"}],"max_tokens":20}'
 ```
