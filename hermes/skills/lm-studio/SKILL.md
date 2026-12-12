@@ -52,7 +52,7 @@ chmod +x ~/LM-Studio.AppImage
 > - **升级完成并验证后必须切回本地模型**：
 >   ```bash
 >   hermes config set model.provider lmstudio
->   hermes config set model.default qwen3.8-27b@q8_0
+>   hermes config set model.default daisyrose-27b@q8_0
 >   ```
 >
 > 若用户当前已在 DeepSeek（`hermes config get model` 显示 provider=deepseek），跳过 Step 0，升级后也无需切回。
@@ -188,7 +188,7 @@ Configure Hermes to use LM Studio as the main provider (OpenAI-compatible endpoi
 hermes config set model.provider lmstudio
 hermes config set model.base_url http://127.0.0.1:1234/v1
 hermes config set model.api_key "not-needed"     # LM Studio has no auth by default
-hermes config set model.default <model-id>       # e.g. qwen3.8-27b@q8_0
+hermes config set model.default <model-id>       # e.g. daisyrose-27b@q8_0（2026-11-23 起，旧值 qwen3.8-27b@q8_0 仍为服务端别名可用）
 ```
 
 > ⚠️ **必须用字面量 `provider: lmstudio`，不要用 `custom:lmstudio`。** 新版本 Hermes 内置识别 `lmstudio` provider（`agent/chat_completion_helpers.py` 中 `is_lmstudio = agent.provider == "lmstudio"`）——只有它能命中顶层 `reasoning_effort` 附加路径、能力探测（allowed_options）与免思考映射。若写成 `custom:lmstudio`，provider 字符串带 `custom:` 前缀，`is_lmstudio=False` → 不附加 `reasoning_effort`，思考关不掉。`custom:` 前缀的历史建议已过时。
@@ -204,7 +204,7 @@ Qwen3.x GGUF 默认 `reasoning_effort=xhigh`，每请求先耗 ~85–98 推理 t
 
 ```bash
 # 只针对本地 LM Studio 模型，不影响 DeepSeek 等生产 provider（它们无 override，走全局 agent.reasoning_effort: medium）
-hermes config set agent.reasoning_overrides '{"qwen3.8-27b@q8_0": "none", "qwen3.6-27b": "none", "qwen3.5-35b-a3b": "none", "qwen3.6-35b-a3b": "none"}'
+hermes config set agent.reasoning_overrides '{"daisyrose-27b@q8_0": "none", "qwen3.8-27b@q8_0": "none", "qwen3.6-27b": "none", "qwen3.5-35b-a3b": "none", "qwen3.6-35b-a3b": "none"}'
 ```
 
 生效链路（已实测）：config `reasoning_overrides` → `resolve_reasoning_config` 返回 `{'enabled': False}` → transport（`agent/transports/chat_completions.py` 主请求 + iteration-summary 路径）在 `is_lmstudio and supports_reasoning` 时调用 `resolve_lmstudio_effort` → 顶层 `api_kwargs["reasoning_effort"] = "none"`。能力探测匹配 `/api/v1/models` 的 `capabilities.reasoning.allowed_options`（如 `["off","on"]`），`none` 在映射集合内 → 必定发送。
@@ -569,8 +569,8 @@ LM Studio 已停用（无 systemd 单元、无 autostart，不会自己回来）
 | 组件 | 路径 / 单元 | 作用 |
 |------|-------------|------|
 | 引擎 | `~/.local/share/llama.cpp/llama-server`（含 `libllama*.so`） | 从 LM Studio 后端目录 `cp -a` 复制，脱离 App 自动更新 |
-| 模型 | `~/models/qwen3.8-27b/Qwen3.8-27B-Q8_0.gguf` | 已移出 `~/.lmstudio/models/` |
-| 服务 | `llama-server.service`（user，enabled） | `127.0.0.1:1234`，别名 `qwen3.8-27b@q8_0,qwen3.8-27b`，`-np 1`、`--fit on`、`-rea off`、`--mmproj`（支持 vision_analyze 看图，2026-11-17 加） |
+| 模型 | `~/models/daisyrose-27b/DaisyRose-27B-Q8_0.gguf`（RadixArk/DaisyRose-27B，基于 Qwen3.8-27B 的 RL 微调，视觉能力，29GB；旧 Qwen3.8 保留于 `~/models/qwen3.8-27b/`，2026-11-23 切换） | 已移出 `~/.lmstudio/models/` |
+| 服务 | `llama-server.service`（user，enabled） | `127.0.0.1:1234`，别名 `daisyrose-27b@q8_0,daisyrose-27b,qwen3.8-27b@q8_0,qwen3.8-27b`（含旧别名兼容 DSA fallback 引用），`-np 3`、`-c 393216`（单 slot 131072）、`--fit on`、`-rea off`、`--mmproj`（支持 vision_analyze 看图，2026-11-17 加） |
 | 启动包装 | `~/.local/bin/llama-run.sh` | 先跑预检，再 `exec` 引擎 |
 | 加载预检 | `~/.local/bin/mem-precheck.sh` | 可用内存 < 55GiB → 退出码 78，拒绝加载 |
 | 看门狗 | `mem-guard.timer` + `mem-guard.service`（user，enabled） | 每分钟采样统一内存并分级处置 |
@@ -588,13 +588,15 @@ LM Studio 已停用（无 systemd 单元、无 autostart，不会自己回来）
 - 改告警级别后先 `bash -n` 再 `--simulate <MiB>` 逐档验证推送行为；`--simulate` 不改状态文件，模拟 CRIT 后真实状态仍是 WARN，无需清理。
 - 告警走 `hermes send --to feishu --quiet`：复用网关凭据，不经 LLM、不依赖网关进程是否在跑；加 `--json` 会返回 `message_id`，可用于验证真的投递了。日志 `~/.hermes/logs/mem-guard.log`（每分钟一行采样，超 3000 行自动轮转），状态 `~/.hermes/state/mem-guard.state`。
 - 测试开关：`--simulate <MiB>` 只演算不动手、`--test-notify` 推测试消息、`--status` 看现状；`NOTIFY=0 MIN_AVAIL_MB=<n>` 可关推送 / 改预检门槛。
+- **用户报告「飞书反复提示内存下降」时先做来源分诊，再查水位**：mem-guard 的 WARN 级不推送（只记日志），真正能推到飞书的只有 CRIT/DANGER/恢复三类；取证顺序（证伪 mem-guard → cron executions.db 找 delivered 任务 → 区分基线与泄漏）见 `references/alert-source-triage.md`。常见误认来源：股票日报 cron（09:00，5000+ 字红色警报报告）。
+- **WARN 阈值贴着日常基线会整日抖动**：本基线（llama-server ~11GiB + 桌面/微信 + 缓存）下 MemAvailable 常态 ~54-55GiB，55GiB 的 WARN 线会让日志全天 OK/WARN 交替——这是阈值骑线不是泄漏；用户被其他来源的飞书消息误认为内存告警时，调低 WARN 阈值（如 50GiB）比排查"内存去哪了"更有效。
 - 写这类后台脚本必须用「输出写文件 + read_file」取全量：Hermes 的 terminal 会把多行输出压成「1 lines output」，日志/取证类命令直接管道 `sed` 会丢内容。
 
 ### 在 Hermes 里切到本地 llama-server（实测流程）
 
 ```bash
 hermes config set model.provider lmstudio          # 会自动清掉 model.base_url（它属于 deepseek）
-hermes config set model.default qwen3.8-27b@q8_0
+hermes config set model.default daisyrose-27b@q8_0
 # 注意：不要再设 model.context_length（见下，2026-11-06 已移除该全局 pin）
 ```
 
@@ -696,7 +698,7 @@ Key services: `nvidia-disable-numa-balancing`, `nvidia-disable-init-on-alloc`, `
 - **Xorg SIGABRT crash** (Signal 6) is the symptom, not the cause — root causes are memory exhaustion or IOMMU mapping failure.
 - **"Just-in-time" model loading** 的加载瞬间确实是最吃内存的时刻，但 2026-09 在本机实测：JIT on + ctx 65536 + auto 全量卸载稳定（首次请求 16s 含加载，最低可用内存仍有 81.7 GiB）。真正致命的是被 `defaultContextLength.type:"max"` 顶到 262144，不要把锅算在 JIT 头上。
 - **Hermes `fallback_providers` 必须是 YAML 列表**，写成 JSON 字符串会被 `_iter_fallback_entries` 静默忽略（它只接受 dict/list）→ 一条永不生效的死配置。写成 `[{provider: custom, model: '<id>', base_url: 'http://127.0.0.1:1234/v1'}]`，并用 `hermes_cli.fallback_config.get_fallback_chain()` 复核解析结果。
-- **本地模型 id 形如 `qwen3.8-27b@q8_0`**（含量化后缀）。引用前先 `curl -s http://127.0.0.1:1234/v1/models` 取真实 id——过期的 id（如 `qwen/qwen3.6-27b`、`qwen/qwen3.5-35b-a3b`）在 `default_model`/fallback 里会造成调用直接失败。
+- **本地模型 id 形如 `daisyrose-27b@q8_0`**（含量化后缀，2026-11-23 起主模型为 DaisyRose-27B；旧 `qwen3.8-27b@q8_0` 仍是服务端 `-a` 别名，可兼容引用）。引用前先 `curl -s http://127.0.0.1:1234/v1/models` 取真实 id——过期的 id（如 `qwen/qwen3.6-27b`、`qwen/qwen3.5-35b-a3b`）在 `default_model`/fallback 里会造成调用直接失败。
 - **云 provider 的 id 同理：写进 config 前先问 provider 自己，看 `name` 字段而不是凭印象追版本号**：`curl -s <base_url>/models -H "Authorization: Bearer $KEY"`。厂商会把版本号从公开 id 里删掉、只留在 `name` 里——DeepSeek 现在只报两个 id：`deepseek-flash`（`name: DeepSeek-V4.1-Flash`，1M 上下文、支持图像输入）与 `deepseek-v4-pro`；用户在下拉菜单里找不到“V4.1”就是因为下拉用的是官方 id。旧版号 id（`deepseek-v4-flash`）仍被服务端静默别名，但别依赖它；`deepseek-chat` / `deepseek-reasoner` 已退役，靠 Hermes 本地重映射表（`hermes_cli/model_normalize.py`）兜底。验证别名是否还有效：发一个带该 id 的最小请求，看响应里的 `model` 字段被路由到了谁。改 id 时同步扫一遍 `config.yaml` 与 `cron/jobs.json`（`grep -n`），别只改一处。
 - `modelLoadingGuardrails` only warns — the user can bypass. Always double-check context_length settings.
 - **The CUDA backend on ARM64 is the default** when LM Studio detects an NVIDIA GPU. If you have stability issues with large models, switch to the CPU backend first before assuming it is a hardware fault.
@@ -719,5 +721,5 @@ curl -s http://127.0.0.1:1234/v1/models | python3 -m json.tool
 # Quick inference test
 curl -s http://127.0.0.1:1234/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"<当前模型id>","messages":[{"role":"user","content":"Hi"}],"max_tokens":20}'
+  -d '{"model":"daisyrose-27b@q8_0","messages":[{"role":"user","content":"Hi"}],"max_tokens":20}'
 ```

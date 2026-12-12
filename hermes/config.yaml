@@ -396,7 +396,6 @@ delegation:
   api_key: ''
   api_mode: ''
   inherit_mcp_toolsets: true
-  max_iterations: 250
   child_timeout_seconds: 0
   reasoning_effort: ''
   max_concurrent_children: 10
@@ -616,7 +615,7 @@ paste_collapse_threshold_fallback: 5
 paste_collapse_char_threshold: 2000
 computer_use:
   cua_telemetry: false
-_config_version: 56
+_config_version: 57
 group_sessions_per_user: true
 platform_toolsets:
   cli:
@@ -690,7 +689,10 @@ platforms:
 plugins:
   enabled:
     - feishu
+    - google
+    - hermes-mobile-app-connector
     - homeassistant
+    - qqbot
     - wecom
     - weixin
   disabled: []
@@ -827,3 +829,7 @@ weixin:
     rate_limit_circuit_open_seconds: 0
 _left_core_used:
   - wecom
+_default_plugins_installed:
+  - google
+  - hermes-mobile-app-connector
+  - qqbot
