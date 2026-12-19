@@ -13,7 +13,6 @@ debugging-hermes-tui-commands
 devops
 dispatching-parallel-agents
 dotfiles-backup
-dsh-web
 email
 finance
 github
@@ -25,7 +24,6 @@ media
 medical
 mlops
 native-mcp
-node-package-install
 note-taking
 obliteratus
 pixel-art

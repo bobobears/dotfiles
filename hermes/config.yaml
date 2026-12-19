@@ -374,6 +374,7 @@ voice:
   beep_enabled: true
   silence_threshold: 200
   silence_duration: 3
+  voice_chat_mode: chained
 human_delay:
   mode: 'off'
   min_ms: 800
@@ -615,7 +616,7 @@ paste_collapse_threshold_fallback: 5
 paste_collapse_char_threshold: 2000
 computer_use:
   cua_telemetry: false
-_config_version: 57
+_config_version: 59
 group_sessions_per_user: true
 platform_toolsets:
   cli:
