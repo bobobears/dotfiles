@@ -200,3 +200,14 @@ curl -sL -A "Mozilla/5.0" -H 'Referer: https://emweb.securities.eastmoney.com/' 
 - **`CompanySurvey/PageAjax` 只有工商资料，没有实际控制人**，别用错接口
 
 判定规则（地方国资关键词表、央企排除、间接控股兜底、`None` 值陷阱）见 `references/ownership-and-technicals.md`。
+
+---
+
+## 其他要点（2026-12 核实）
+
+| 项 | 说明 |
+|---|---|
+| **通达信盘后数据已失效** | 2026-11 核实：`thinclient_drives/E:` 只剩 HermesBackup，导不出盘后数据 → 一律走上面 HTTP 接口 |
+| **新浪快照** | `hq.sinajs.cn/list=sh600519` — GBK 编码，**必须带 `Referer: https://finance.sina.com.cn`**，缺 Referer 返回 403 |
+| 批量行情 | `qt.gtimg.cn/q=` 一次 100 只以内最稳 |
+| 股东户数（筹码集中度） | 东财 F10 `gdrs`：户数 **↓ = 筹码集中（吸筹）**，**↑ = 派发**；结果缓存 7 天，不必每日重抓 |

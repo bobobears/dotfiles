@@ -57,120 +57,123 @@ def add_bdr(run_or_el):
             el2 = etree.SubElement(rPr, qn(tag))
         el2.set(qn('w:val'), '12')
 
-def replace_box_in_cell(t, row_idx, cell_idx, value, label):
-    """替换单元格中最后一个□为 value 并加 bdr。cell_idx=-1 表示最后一个 cell。"""
+MISSING = []
+
+def _cells(t, row_idx):
+    """去重后的 (ci, cell) 列表（合并格只算一次）"""
     seen = set()
-    cells = []
+    out = []
     for ci, cell in enumerate(t.rows[row_idx].cells):
         key = id(cell._tc)
         if key in seen:
             continue
         seen.add(key)
-        cells.append((ci, cell))
+        out.append((ci, cell))
+    return out
+
+def _xml_texts(tc):
+    """XML 级遍历 tc 下所有 (r_el, t_el)。
+    ⚠️ 不能用 cell.paragraphs / paragraph.runs —— python-docx 只返回 w:p 的直接子 w:r，
+    □ 的 run 嵌在 hyperlink / smartTag / 嵌套结构里会整片漏掉且静默失败。"""
+    out = []
+    for r_el in tc.iter(qn('w:r')):
+        for t_el in r_el.iter(qn('w:t')):
+            out.append((r_el, t_el))
+    return out
+
+def _box_runs(tc):
+    """XML 级找含□的 (r_el, t_el)，按文档顺序"""
+    return [(r_el, t_el) for r_el, t_el in _xml_texts(tc)
+            if t_el.text and '□' in t_el.text]
+
+def fill_box(r_el, t_el, value, bdr=True):
+    """把 t_el 里第一个□替换成全角 value，按需加 bdr"""
+    t_el.text = t_el.text.replace('□', fw(value), 1)
+    if bdr:
+        add_bdr(r_el)
+
+def replace_box_in_cell(t, row_idx, cell_idx, value, label):
+    """替换该单元格中最后一个□为 value 并加 bdr。cell_idx=-1 表示最后一个 cell。"""
+    cells = _cells(t, row_idx)
     ci, cell = cells[-1] if cell_idx == -1 else cells[cell_idx]
-    last_box_run = None
-    for para in cell.paragraphs:
-        for r in para.runs:
-            if '□' in (r.text or ''):
-                last_box_run = r
-    if last_box_run is not None:
-        last_box_run.text = last_box_run.text.replace('□', value, 1)
-        add_bdr(last_box_run)
-        print(f'  {label}: {last_box_run.text!r}')
+    boxes = _box_runs(cell._tc)
+    if boxes:
+        r_el, t_el = boxes[-1]
+        fill_box(r_el, t_el, value)
+        print(f'  {label}: {t_el.text!r}')
+    else:
+        MISSING.append(label)
+        print(f'  ⚠️ {label}: 未找到□ (行{row_idx} C{ci})')
 
 def replace_symptoms(t, row_idx, symptoms12):
     """替换目前症状的12个□（symptoms12 列表，None=不填）"""
-    seen = set()
-    for ci, cell in enumerate(t.rows[row_idx].cells):
-        key = id(cell._tc)
-        if key in seen:
-            continue
-        seen.add(key)
-        for para in cell.paragraphs:
-            for r in para.runs:
-                if r.text and r.text.count('□') >= 2 and '/' in r.text:
-                    parts = r.text.split('/')
-                    new_parts = []
-                    for i, p in enumerate(parts):
-                        if i < len(symptoms12) and symptoms12[i] is not None:
-                            new_parts.append(fw(symptoms12[i]))
-                        else:
-                            new_parts.append('□')
-                    r.text = '/'.join(new_parts)
-                    print(f'  目前症状: {r.text!r}')
-                    return
+    # 症状行第12位用半角数字（全角比□宽，且不加 bdr、不拆 run）
+    for ci, cell in _cells(t, row_idx):
+        for r_el, t_el in _xml_texts(cell._tc):
+            if t_el.text and t_el.text.count('□') >= 2 and '/' in t_el.text:
+                parts = t_el.text.split('/')
+                new_parts = []
+                for i, p in enumerate(parts):
+                    if i < len(symptoms12) and symptoms12[i] is not None:
+                        new_parts.append(str(symptoms12[i]))
+                    else:
+                        new_parts.append('□')
+                t_el.text = '/'.join(new_parts)
+                print(f'  目前症状: {t_el.text!r}')
+                return
+    MISSING.append('目前症状')
+    print('  ⚠️ 目前症状: 未找到□串 (行7 P1 可能是图片 run，需重建文字串)')
 
 def replace_danger(t, row_idx, danger_marks):
     """替换危险行为的□（danger_marks 列表，None=不填）。
     35行版有7个□（第7项="无"），33行版有6个□。按□ run序号定位。"""
-    seen = set()
-    for ci, cell in enumerate(t.rows[row_idx].cells):
-        key = id(cell._tc)
-        if key in seen:
+    for ci, cell in _cells(t, row_idx):
+        boxes = _box_runs(cell._tc)
+        if not boxes:
             continue
-        seen.add(key)
-        box_runs = []
-        for para in cell.paragraphs:
-            for r in para.runs:
-                if '□' in (r.text or ''):
-                    box_runs.append(r)
-        for i, r in enumerate(box_runs):
+        for i, (r_el, t_el) in enumerate(boxes):
             if i < len(danger_marks) and danger_marks[i] is not None:
-                r.text = fw(danger_marks[i])
-                add_bdr(r)
-                print(f'  危险行为[{i}]: {fw(danger_marks[i])}')
+                fill_box(r_el, t_el, danger_marks[i])
+                print(f'  危险行为[{i}]: {t_el.text!r}')
+        return
 
 def replace_rehab(t, row_idx, rehab_marks):
     """替换康复措施的5个□（rehab_marks 列表，None=不填）。
     ⚠️ 康复措施的□是行内文字流（一个run含□/□/□/□/□），
     只替换□为全角数字，不加bdr不拆run（加bdr产生框中框）。"""
-    seen = set()
-    for ci, cell in enumerate(t.rows[row_idx].cells):
-        key = id(cell._tc)
-        if key in seen:
+    for ci, cell in _cells(t, row_idx):
+        if ci != 1:
             continue
-        seen.add(key)
-        if ci == 1:
-            for para in cell.paragraphs:
-                for r in para.runs:
-                    if r.text and r.text.count('□') >= 4 and '/' in r.text:
-                        parts = r.text.split('/')
-                        new_parts = []
-                        for i, p in enumerate(parts):
-                            if i < len(rehab_marks) and rehab_marks[i] is not None:
-                                new_parts.append(fw(rehab_marks[i]))
-                            else:
-                                new_parts.append('□')
-                        r.text = '/'.join(new_parts)
-                        # 不加bdr，□字符本身就是方框
-                        print(f'  康复措施: {r.text!r} (无bdr)')
-                        return
+        for r_el, t_el in _xml_texts(cell._tc):
+            if t_el.text and t_el.text.count('□') >= 4 and '/' in t_el.text:
+                parts = t_el.text.split('/')
+                new_parts = []
+                for i, p in enumerate(parts):
+                    if i < len(rehab_marks) and rehab_marks[i] is not None:
+                        new_parts.append(fw(rehab_marks[i]))
+                    else:
+                        new_parts.append('□')
+                t_el.text = '/'.join(new_parts)
+                # 不加bdr，□字符本身就是方框
+                print(f'  康复措施: {t_el.text!r} (无bdr)')
+                return
+    MISSING.append('康复措施')
+    print('  ⚠️ 康复措施: 未找到□串（空白模板行30 P1 需重建 9 run 文字串）')
 
 def replace_referral_33row(t, row_idx, ref_sug, ref_done):
     """33行版转诊：行23合并两行，两个□分属两个段落（P0=建议转诊，P1=已转诊）"""
-    seen = set()
-    for ci, cell in enumerate(t.rows[row_idx].cells):
-        key = id(cell._tc)
-        if key in seen:
+    for ci, cell in _cells(t, row_idx):
+        if ci != 8:  # 转诊填写格在 C8
             continue
-        seen.add(key)
-        if ci == 8:  # 转诊填写格在 C8
-            paras = cell.paragraphs
-            if len(paras) >= 2:
-                # P0: 建议转诊
-                for r in paras[0].runs:
-                    if '□' in (r.text or ''):
-                        r.text = r.text.replace('□', fw(ref_sug), 1)
-                        add_bdr(r)
-                        print(f'  建议转诊: {r.text!r}')
-                        break
-                # P1: 已转诊
-                for r in paras[1].runs:
-                    if '□' in (r.text or ''):
-                        r.text = r.text.replace('□', fw(ref_done), 1)
-                        add_bdr(r)
-                        print(f'  已转诊: {r.text!r}')
-                        break
+        boxes = _box_runs(cell._tc)  # 两个□分属 P0(建议转诊) / P1(已转诊)
+        if len(boxes) >= 2:
+            fill_box(boxes[0][0], boxes[0][1], ref_sug)
+            print(f'  建议转诊: {boxes[0][1].text!r}')
+            fill_box(boxes[1][0], boxes[1][1], ref_done)
+            print(f'  已转诊: {boxes[1][1].text!r}')
+            return
+    MISSING.append('转诊')
+    print(f'  ⚠️ 转诊: 未找到2个□ (行{row_idx} C8)')
 
 def drug_row(t, row_idx, drug_name, dose):
     """填用药情况行：药名+剂量"""
@@ -431,6 +434,10 @@ def fill_template(tmpl_path, output_path, data):
                         runs[4].text = f' {dd} '
                         print(f'行34: {y}-{m}-{dd}')
 
+    if MISSING:
+        print('⚠️ 未填上的字段（未找到□，需查结构）: ' + '、'.join(MISSING))
+    else:
+        print('✅ 全部字段均已找到并填入')
     d.save(output_path)
     print(f'已保存: {os.path.getsize(output_path)} B')
 

@@ -17,6 +17,7 @@ email
 finance
 github
 github-agent-skill-search
+gov-submission-packets
 linear
 lm-studio
 mcp-builder

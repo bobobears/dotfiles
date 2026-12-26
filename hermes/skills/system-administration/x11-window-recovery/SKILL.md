@@ -112,6 +112,32 @@ systemctl --user stop lo-writer-test        # 干净收尾（别用 pkill）
 ```
 判据：窗口 `Map State=IsViewable` 且几何完全落在屏内。克隆 profile 保证测的是本次改的规则，独立实例保证失败也不影响用户数据（本机实测 Writer 窗口落在 `(83,56) 2476x1371`）。
 
+## 输入法托盘图标消失（进程假死）
+
+**症状**：右上角面板输入法图标消失，`fcitx-remote` 仍返回 2（DBus 还活着），但 `xwininfo -root -tree | grep fcitx` 无 Fcitx Main Window。
+
+**根因**：fcitx 进程假死——进程在但 X11 窗口和托盘注册全部丢失。常见触发：面板重启后 systray 没重新发现 fcitx 的 StatusNotifierItem，或 fcitx 自身 X 连接异常。
+
+**修复**（彻底重启，5 步）：
+```bash
+systemctl --user stop fcitx-ime.service
+pkill -9 fcitx
+rm -f /tmp/fcitx-socket-*
+systemctl --user start fcitx-ime.service
+sleep 4
+DISPLAY=:10 xfce4-panel -r
+```
+
+**验证**：
+```bash
+pgrep -a fcitx                                    # 有进程
+DISPLAY=:10 xwininfo -root -tree | grep fcitx     # 有 Main Window
+display=:10 fcitx-remote                          # 返回 2（中文激活）
+journalctl --user -u fcitx-ime.service -n 5       # 无 X error / FATAL
+```
+
+**已知报错**：`fcitx-keyboard-us already exists` 是非致命 ERROR（profile 里手动启用了 fcitx-keyboard-us 和系统默认键盘布局冲突），已改为 `fcitx-keyboard-us:False` 消除。
+
 ## 输入法（fcitx4）反复丢失
 
 **症状**：桌面中文打不出来，`ps -eo cmd | grep [f]citx` 无输出；用户会说"输入法又丢了"。

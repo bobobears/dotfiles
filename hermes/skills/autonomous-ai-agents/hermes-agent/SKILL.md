@@ -885,7 +885,7 @@ and logs — avoids shell-escaping backslashes in bash.
 3. `/reset` after enabling tools
 
 ### Model/provider issues
-Switching the main model to a local endpoint (exact model id, config keys, no-restart rule, `session_model_usage` verification, revert): `skill_view(name="hermes-agent", file_path="references/local-model-switch.md")`.
+Switching the main model to a local endpoint (exact model id, config keys, no-restart rule, `session_model_usage` verification, revert): `skill_view(name="hermes-agent", file_path="references/local-model-switch.md")`. The same reference covers per-channel model pinning (`platforms.<platform>.channel_overrides.<chat_id>`) and why `auxiliary.background_review` / compression must not run on a unified-memory local model.
 
 1. `hermes doctor` — check config and dependencies
 2. `hermes auth` — re-authenticate OAuth providers (or `hermes auth add <provider>`)
@@ -915,8 +915,7 @@ Common gateway problems:
 - **iLink WeChat channel requires gateway restart** after toggling `platforms.weixin.enabled` (unlike most channels that hot-apply). The WeChat bot connection is initialized at gateway startup; flipping the config flag alone does not re-establish or tear down the bot.
 - **Ambiguous "托管" phrasing**: When the user says "解除微信托管" (remove WeChat supervision), confirm whether they mean (a) disable the channel entirely, (b) remove rate-limiting / pairing restrictions but keep the channel active, or (c) something else. "托管" is ambiguous — it could mean "take over management" or "put under supervision." Ask before acting on channel enable/disable when the phrasing is unclear.
 - **WeChat rate-limit circuit breaker**: `platforms.weixin.extra.rate_limit_circuit_open_seconds` controls how long (seconds) the channel stays disabled after a rate-limit failure. Set to `0` to disable the circuit breaker (no auto-recovery delay).
-- **iLink session-not-ready on cron push**: Error `iLink sendmessage session not ready: ret=-2 ... prepare failed` means the `context_token` for that peer expired — the peer has not messaged the bot recently enough to keep the iLink session alive. This is NOT a rate limit and NOT a gateway bug. Quick fix: the user sends any message (e.g. "hi") to the bot on WeChat to refresh the token. For cron jobs that must push without user interaction, target a channel that doesn't depend on a peer session token (e.g. WeCom group webhook, Feishu group). Check `~/.hermes/weixin/accounts/<account_id>.context-tokens.json` mtime to see when the token was last refreshed.
-- **iLink session-not-ready on cron push**: Error `iLink sendmessage session not ready: ret=-2 ... prepare failed` means the `context_token` for that peer expired — the peer has not messaged the bot recently enough to keep the iLink session alive. This is NOT a rate limit and NOT a gateway bug. Quick fix: the user sends any message (e.g. "hi") to the bot on WeChat to refresh the token. For cron jobs that must push without user interaction, target a channel that doesn't depend on a peer session token (e.g. WeCom group webhook, Feishu group). Check `~/.hermes/weixin/accounts/<account_id>.context-tokens.json` mtime to see when the token was last refreshed.
+- **iLink session-not-ready on cron push**: Error `iLink sendmessage session not ready: ret=-2 ... prepare failed` means the `context_token` for that peer expired — the peer has not messaged the bot recently enough to keep the iLink session alive. This is NOT a rate limit and NOT a gateway bug. Quick fix: the user sends any message (e.g. "hi") to the bot on WeChat to refresh the token. For cron jobs that must push without user interaction, target a channel that doesn't depend on a peer session token (e.g. WeCom group webhook, Feishu group). Check `~/.hermes/weixin/accounts/<account_id>.context-tokens.json` mtime to see when the token was last refreshed. After the user has messaged the bot, re-run the job once — a successful re-run also turns the job's amber `delivery_failed` status back to `ok` (see `references/cron-failure-status-recovery.md`).
 - **WeCom (企业微信) group bot webhook** for reliable push notifications: create a group robot in the WeCom group (群设置 → 群机器人 → 添加), get the webhook URL. It is a pure POST API — no session token, no pairing, no rate-limit circuit breaker. Use it for cron job delivery when WeChat iLink session is unreliable. Config in `~/.hermes/config.yaml` under `platforms.wecom` for the WeCom adapter, or use the raw webhook URL in cron scripts.
 - **User unit in auto-restart loop, ExecStartPre killed by TERM**: A `pkill -f "<pattern>"` inside `ExecStartPre=/bin/sh -c '...'` matches the `sh -c`'s own command line and kills the unit's startup before the app ever starts (log shows `Control process exited, code=killed, status=15/TERM`, counter climbing). Diagnose with `journalctl --user -u <unit> -n 50 --no-pager`; fix by matching the real process, not the string: `pgrep -x <exe> -f "^<exe>.*<pattern>"`. General rule: never `pkill -f` a pattern that appears in your own command line — `systemctl --user stop` (cgroup-scoped) is the clean alternative.
 
@@ -1056,6 +1055,20 @@ Also check stderr output — Python scripts may print warnings/errors to stderr 
 ```bash
 python3 ~/.hermes/scripts/<script-name>.py 2>&1   # run manually to see all output
 ```
+
+### Cron job shows the amber/yellow dot after a failed delivery
+
+The dot comes from the job record's `last_status` (e.g. `delivery_failed` = run
+succeeded, push failed). There is no command to clear it — `hermes cron incidents
+ack` only acknowledges the incident. The dot turns `ok` only when a **real run
+follows through to a successful delivery**. Recipe: read the error from
+`~/.hermes/cron/jobs.json` (`last_delivery_error`) or `hermes cron incidents`, fix the
+root cause (iLink session-not-ready → the user messages the bot once), `resume` the
+job if it is paused (a paused job reports `execution_skipped`), then trigger a real
+run (`cronjob_manage(action="run")` is async; `hermes cron run <id>` blocks 3–5 min)
+and poll `last_status` until `ok`. Never hand-edit `jobs.json` to fake `ok`.
+Full procedure, file locations and the manual-re-run caveats:
+`skill_view(name="hermes-agent", file_path="references/cron-failure-status-recovery.md")`.
 
 ---
 

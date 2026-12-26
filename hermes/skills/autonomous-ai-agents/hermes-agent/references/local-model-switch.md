@@ -35,9 +35,42 @@ Local rows show the local model id, `billing_provider=custom`, the loopback base
 
 `load_config()` caches on `config_cache_version()` (`hermes_cli/config_backend.py`), a **stat signature** (mtime/size/inode). Writing config invalidates it, so a running gateway picks up the new model for the **next** session. Do not restart the gateway from inside a gateway-hosted turn to apply a model change — that kills the live session, and a desktop/chat turn has no clean way to do it. Tell the user: start a new session or run `/model <id>`; the turn that made the change keeps the old model.
 
-## Leave compression and delegation on the cloud model
+## Leave every long-context background task on the cloud model
 
-`auxiliary.compression.*` and `delegation.*` should stay on the fast API model. Local compression of a 64k context has stalled sessions for the better part of an hour, and delegation on cloud keeps subagents responsive. Say so in the report and ask before changing them — the user may want all-local.
+`auxiliary.*` and `delegation.*` should stay on the fast API model. Local compression of a 64k context has stalled sessions for the better part of an hour, and delegation on cloud keeps subagents responsive. Say so in the report and ask before changing them — the user may want all-local.
+
+**`auxiliary.background_review` is the dangerous one** — its default `auto` *inherits the main model*, so on a local provider it replays the whole session transcript (~90k tokens after a long session) into the local engine. On a unified-memory box that pins enough RAM to hard-hang the machine (kernel `NVRM NV_ERR_NO_MEMORY`, no clean shutdown, reboot required). Pin it before running long sessions locally:
+
+```bash
+hermes config set auxiliary.background_review.provider deepseek
+hermes config set auxiliary.background_review.model deepseek-flash
+```
+
+Audit the whole block whenever a session is about to run on the local model — anything saying `provider: auto` or carrying a loopback `base_url` can fire on a long transcript:
+
+```bash
+hermes config get auxiliary | grep -nE "provider|model|base_url"
+```
+
+Route it to the cloud, **do not shrink the local window to compensate** — when the user has said the context window stays as configured, `-c` / `model.context_length` are off-limits regardless of how tight memory looks. A provider override away from the main model also makes the background fork replay a compressed summary instead of the full transcript, which is where the memory saving comes from.
+
+## Per-channel model override (gateway platforms)
+
+`model.*` is the global default for every platform. To pin one channel to a different model, use a channel override keyed by that channel's chat id:
+
+```bash
+hermes config get 'platforms.weixin.channel_overrides'      # read existing pins first
+hermes config set 'platforms.weixin.channel_overrides.<chat_id>.provider' deepseek
+hermes config set 'platforms.weixin.channel_overrides.<chat_id>.model' deepseek-flash
+hermes config unset 'platforms.weixin.channel_overrides.<chat_id>.base_url'
+```
+
+- The chat id (`o9cq...@im.wechat`, WeCom group id, Feishu `oc_...`) *is* the YAML key — quote the full path; `@` and dots are fine in a `hermes config set` path.
+- **`unset base_url` when moving a channel from the local endpoint to a cloud provider.** A leftover `http://127.0.0.1:1234/v1` beats the provider's own endpoint, so the channel sends a cloud model id to the local engine. Check the block for a stale `base_url` whenever you change `provider`.
+- Use the provider's bare canonical id (`deepseek-flash`), same spelling as `model.default` — not a `provider/id` compound.
+- `hermes config set` on a platform key **hot-applies**: the gateway restarts just that channel in-process (prints `Running gateway applied it now: restarted weixin`) and the live turn is not interrupted. No `hermes gateway restart`.
+- Verify by reading the block back (`hermes config get platforms.weixin.channel_overrides`) and re-checking the gateway log for new warnings; a `rate_limit_circuit_open_seconds set in both ...` line there is a pre-existing duplicate, not caused by the edit.
+- Same shape works for `platforms.wecom` / `platforms.feishu` — confirm the key names with `hermes config get platforms` before writing.
 
 ## Revert
 

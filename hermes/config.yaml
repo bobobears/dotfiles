@@ -222,8 +222,8 @@ auxiliary:
     api_key: ''
     timeout: 60
   background_review:
-    provider: auto
-    model: ''
+    provider: deepseek
+    model: 'deepseek-flash'
     base_url: ''
     api_key: ''
     timeout: 120
@@ -571,6 +571,7 @@ gateway:
   trust_recent_files_seconds: 600
   api_server:
     max_concurrent_runs: 10
+  multiplex_profiles: true
 streaming:
   enabled: false
   transport: auto
@@ -594,10 +595,10 @@ updates:
   backup_keep: 5
   non_interactive_local_changes: stash
 lsp:
-  enabled: true
+  enabled: false
   wait_mode: document
   wait_timeout: 5
-  install_strategy: auto
+  install_strategy: manual
 x_search:
   model: grok-4.20-reasoning
   timeout_seconds: 180
@@ -616,7 +617,7 @@ paste_collapse_threshold_fallback: 5
 paste_collapse_char_threshold: 2000
 computer_use:
   cua_telemetry: false
-_config_version: 59
+_config_version: 61
 group_sessions_per_user: true
 platform_toolsets:
   cli:
@@ -667,9 +668,8 @@ platforms:
   weixin:
     channel_overrides:
       o9cq803nqghkYPUiUWjMHdtAvMgo@im.wechat:
-        base_url: http://127.0.0.1:1234/v1
-        model: daisyrose-27b@q8_0
-        provider: custom
+        model: deepseek/deepseek-v4-flash
+        provider: deepseek
     enabled: true
     extra:
       send_chunk_delay_seconds: 4.0

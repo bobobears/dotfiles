@@ -23,6 +23,7 @@ metadata:
 - 用户提到"报告"、"文档"、"表格"、"报表"、"排版"等办公文档关键词
 - 用户需要在报告中同时包含文字和表格数据
 - 用户要写**红头公文**（请示/报告/函/通知等上报卫健、财政等部门的正式公文）→ 不走本技能 JSON 脚本，直接用 [templates/gongwen_template.py](templates/gongwen_template.py) 按 GB/T 9704 排版
+- 用户给一份**外部来稿 .docx**（他人/政府排版：三号仿宋、首行缩进 2 字、固定行距），要求精简字数或改写文字 → 不要用 python-docx 重建，直接改 `word/document.xml`，见 [references/docx-xml-surgery.md](references/docx-xml-surgery.md)
 
 ## 快速入门
 
@@ -143,6 +144,15 @@ JSON
 | `add_table` | headers[], rows[] | 在末尾添加表格 |
 | `set_title` | text | 修改文档一级标题 |
 | `change_heading` | old, new | 修改指定标题文字 |
+
+### 改写外部来稿（保留原作者版式）
+
+用户拿来一份版式已定的 .docx（仿宋三号、首行缩进 2 字、固定行距）只要求精简字数/改写文字时，`replace_text` 表达不了整段换写，python-docx 重建又会丢版式 —— 直接改 `word/document.xml`：复制原稿正文段落的 `pPr/rPr` 当模板套进新文本，其余 zip 条目与 `sectPr` 原样保留。完整代码见 [references/docx-xml-surgery.md](references/docx-xml-surgery.md)。
+
+- 原稿备份到**被提交目录的上一层**，文件名带「原稿…_backup」，绝不放进报送目录/压缩包
+- 交付前量化校验：soffice 转 txt 计字数、转 pdf 看页数、`pdftoppm` 渲染首页 + vision 目检
+- 字数按 `len(''.join(text.split()))`（含标点）报，给「X→Y 字、A→B 页」前后对比
+- 压稿保大节骨架：节内 1/2/3 小点合并成连贯段落，不删整节、不替用户砍实质内容
 
 ---
 
@@ -277,9 +287,7 @@ JSON
 ## 常见错误与处理
 
 1. **python-docx / openpyxl 未安装**
-   ```bash
-   pip install python-docx openpyxl
-   ```
+   本机 Python 受 PEP 668 保护，不要裸 `pip install`，用 `uv run --with python-docx --with openpyxl python script.py`；改写既有来稿则直接走 XML 路线（见 references/docx-xml-surgery.md），不需要装库。
 
 2. **输入 JSON 格式错误**
    - 确保 JSON 是合法的，用 `python -m json.tool` 验证
@@ -299,7 +307,7 @@ JSON
 ## 验证检查清单
 
 - [ ] 生成的 .docx / .xlsx 文件已保存到指定路径
-- [ ] 用 `python -m markitdown output.docx` 提取文字验证内容完整
+- [ ] 用 `soffice --headless --convert-to txt:Text --outdir /tmp/rq file.docx` 抽取文字验证内容完整（本机已验证可用）
 - [ ] Word 文档标题、章节、表格、段落均已正确渲染
 - [ ] Excel 工作簿多 sheet、表头/数据/汇总行均正确
 - [ ] 排版规范已应用（间距、颜色、字体、边框）
