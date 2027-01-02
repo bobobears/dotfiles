@@ -41,7 +41,6 @@ subagent-driven-development
 system-administration
 web
 webhook-subscriptions
-web-session-extraction
 write-a-skill
 writing-plans
 yuanbao

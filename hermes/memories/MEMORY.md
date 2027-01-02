@@ -12,7 +12,7 @@ HRMS admin: admin/admin123；db=/home/bobobears/hrms/db/hrms.db；service=~/.con
 §
 用户偏好：先看效果再决定。门诊排班cron 6c05ac36dc6f(每月20号10:00生成下月表，脚本monthly_schedule_gen.py，输出~/下载/门诊排班/根目录)。**推送渠道=微信**(2026-12-22确认恢复：12/20曾因iLink会话未就绪delivery_failed标黄，2026-12-21微信DM改DeepSeek后用户要求改回微信；2027年1月表曾误存2027/子目录致find_prev_schedule找不到，已移回根目录)。精神障碍管理2027计划节点提醒 cron 8eeb56af07f8(每日09:00 no_agent，脚本~/.hermes/scripts/smd_2027_reminders.py，推微信个人，7天预备期+当天，空输出静默；季度随访3/6/9/12月14日，2026-12-22从20号调整)。详见 skill smd-patient-db「2027年度单项工作计划节点提醒」节
 §
-重型精神障碍患者库:~/smd_db/(smd.db+smd.py+make_table.py)，2026-08-25建库，在册约111人(有已转出)。新增/改信息/导出/两套序号/四表必填(5/6/7/8)全部见 skill smd-patient-db。只用本地模型
+重型精神障碍患者库:~/smd_db/(smd.db+smd.py+make_table.py)，2026-08-25建库，在册112人(2026-12-24周小马seq_no=116新增,原111)；非在册4人=3已转出+1转出(王玉宝status值非标准)。新增/改信息/导出/两套序号/四表必填(5/6/7/8)全部见 skill smd-patient-db。只用本地模型
 §
 公卫工作量统计表：~/private_db/knowledge/medical/工作量统计/YYYY年M月公卫工作量统计表.xlsx，同步至~/下载/精神障碍管理/YYYY/YYYY.M/（有年份目录层）。列与录入规则见 skill medical-guideline-kb + smd-patient-db
 §
@@ -30,10 +30,10 @@ Hermes web 后端=tavily(密钥在.env)，firecrawl 作 keyless 兜底；排障�
 §
 知识库入库工作流偏好：先出待入库清单→用户确认→批量执行，不自动入库（2026-11-03 用户纠正）
 §
-【年度任务】每年11/1-12/10工作日15:30「地方国资年底冲量监控」cron 56d413f4c297(no_agent,~/.hermes/scripts/gz_dec_monitor.py)，监15只。判据(DIF占价/量比/筹码gdrs)/实证/历史命中(国风新材、皖通高速)/输出纪律见 skill stock-screener references/seasonal-pattern-verification.md
-§
 DSA(~/dsa)须 env -u PYTHONPATH ./venv/bin/python；含db的heredoc被拦→写scratch脚本。其余坑(ETF 159xxx前缀sz/512710补数/卖点表sell_rules)见 skill daily-stock-analysis references/hermes-runtime-quirks.md
 §
 个人健康资料：~/Documents/个人健康/（票据/存原图 + 按日期 md + _索引.md）；票据只记单味规格不推算剂数
 §
-随访表输出目录：金医生指定保存到 ~/下载/精神障碍管理/2026/2026.12/随访记录/随访记录表2/（2026-12-24确认），一直沿用直到他明确说进入新目录
+随访表输出目录：金医生指定保存到 ~/下载/精神障碍管理/2026/2026.12/随访记录/随访记录表2/（2026-12-24确认），一直沿用直到他明确说进入新目录。默认值口径(2026-12-21定稿)：随访形式2/对象2/危险性0/症状第12格=12(其他 无)/社会功能全2/危险行为第7格=7(无)/关锁1/住院0/实验室1/依从1/不良反应1/疗效3/转诊1-1/康复措施1+4/分类3(稳定)。详见 skill smd-patient-db
+§
+持仓(2026-12-31)：三佳科技1900股已清仓@19.45(成本25.27)；军工ETF 512710已清仓@0.563(成本0.60)。现持：159819 AI ETF 47400份@1.329、515080红利 10000份@1.552、510500中证500 1700份@6.38、002966苏州银行500股(负成本)。自选股池=~/dsa/.env STOCK_LIST

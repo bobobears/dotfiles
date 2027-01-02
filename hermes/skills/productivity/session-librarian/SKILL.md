@@ -74,6 +74,26 @@ explicitly dictated can be done directly.
 archived sessions remain in the DB and are listed with `--include-archived`),
 anything exported, anything skipped and why.
 
+## 强否定检索：按日期直查 state.db（session_search 反复搜不到时）
+
+用户说「我们下午/刚才讨论过 X，你检索一下」而 session_search 换着关键词都返回无关结果时，别停在一句「没找到」——先枚举当天全部会话的时间线，确认那段对话到底存在不存在：
+
+```bash
+sqlite3 ~/.hermes/state.db "
+SELECT session_id,
+  MIN(datetime(timestamp,'unixepoch','localtime')) AS first_msg,
+  MAX(datetime(timestamp,'unixepoch','localtime')) AS last_msg,
+  COUNT(*) AS n
+FROM messages
+WHERE date(timestamp,'unixepoch','localtime')='2026-12-26'
+GROUP BY session_id ORDER BY first_msg;"
+```
+
+- `messages` 表列：`id / session_id / role / content / timestamp`（Unix 秒）。**没有 `source` 列**（source 在 sessions 表），按它过滤会报 `no such column: source`。
+- 看单会话时间线：`SELECT id, role, substr(content,1,200), datetime(timestamp,'unixepoch','localtime') FROM messages WHERE session_id='<sid>' ORDER BY id`。
+- **上下文压缩会让消息重复**：压缩会把历史消息以新 id 再存一份，同一时段 id 段出现两遍——数消息条数或列举时要按内容去重，或只取一段。
+- 结论必须如实：该时段**没有任何会话**就直说「这段对话不在 Hermes 记录里」，列出当天实际会话时间线表，并点出可能发生过的地方（用户直接在 WPS/Excel 里改的、其他渠道、更早已被压缩的会话）。**绝不**为了交差编一段「当时的对话」。
+
 ## Parallel Workstreams
 
 For "one session per ticket, investigate each, report back": do NOT try to

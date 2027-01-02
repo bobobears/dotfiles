@@ -324,6 +324,10 @@ url = "https://datacenter.eastmoney.com/securities/api/data/v1/get" \
 4. **结论给条件触发价位，不给判决**：列出阻力（近期高点/整数关/前高）、支撑（MA10/MA20/成本价），逐档写"适用什么、放量还是缩量、对应动作"；并明确区分**长线逻辑**（基本面未变就不因小震荡出局）与**波段逻辑**（涨幅大可部分止盈）——用户是长线 ETF + 个股量化两套并存，不区分就答不对。
 5. **基本面数据要现查现引用**（业绩预告、来水、分红除权），并注明"基于行情的形态分析，不构成投资建议"。
 
+## 持仓变动记账（买入 / 卖出 / 清仓）
+
+用户说「XX 卖了/清仓了，价格 Y」是一类固定的记账 + 联动动作，完整配方见 `references/position-bookkeeping.md`：`~/private_db/private.db` 的 `trades` 记流水，`sell_rules` 与 `watchlist` 设 `active=0` 而**不删行**，再 grep `~/.hermes/scripts/` 停掉可能存在的个股跟踪 cron（部分持股票的跟踪参数写在脚本头部，不在 sell_rules 里）。用户常只报价格不报数量——数量从 trades 的 buy 记录或会话历史取，取不到就问，别用默认值编。`~/dsa/.env` 不能用 read_file（secret 文件被拒），只取需要的那一行。
+
 ## 盘后数据自动补齐（用户无法手动下载盘后数据时）
 
 DSA 取数**全程走网络**，不依赖通达信本地文件。实测数据源优先级（`.env` 配了 `TUSHARE_TOKEN` 时）：

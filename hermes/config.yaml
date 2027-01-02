@@ -333,7 +333,6 @@ tts:
     model: gpt-4o-mini-tts
     voice: alloy
   gemini:
-    model: gemini-2.5-flash-preview-tts
     voice: Kore
     audio_tags: false
     persona_prompt_file: ''
@@ -356,7 +355,6 @@ stt:
   enabled: true
   provider: local
   local:
-    model: base
     language: ''
   openai:
     model: whisper-1
@@ -612,12 +610,12 @@ secrets:
     override_existing: true
     auto_install: true
     server_url: ''
-paste_collapse_threshold: 5
-paste_collapse_threshold_fallback: 5
-paste_collapse_char_threshold: 2000
+paste_collapse_threshold: 50
+paste_collapse_threshold_fallback: 50
+paste_collapse_char_threshold: 10000
 computer_use:
   cua_telemetry: false
-_config_version: 61
+_config_version: 69
 group_sessions_per_user: true
 platform_toolsets:
   cli:
@@ -668,8 +666,8 @@ platforms:
   weixin:
     channel_overrides:
       o9cq803nqghkYPUiUWjMHdtAvMgo@im.wechat:
-        model: deepseek/deepseek-v4-flash
-        provider: deepseek
+        model: daisyrose-27b@q8_0
+        provider: lmstudio
     enabled: true
     extra:
       send_chunk_delay_seconds: 4.0

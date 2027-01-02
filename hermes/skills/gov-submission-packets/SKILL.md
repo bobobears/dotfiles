@@ -103,7 +103,7 @@ cd /home/bobobears/下载/<工作目录> && rm -f <目录名>.zip && zip -r -q <
 
 改动用户已有的 .doc/.docx，**必须复用原段落的 pPr/rPr，不要重新建文档**（字体/行距/网格全丢）：
 
-- **本机没有 python-docx、也没有 uv**。用标准库：`zipfile` 读 `word/document.xml` → 正则抽 `<w:p>` → 取一个正文段的 `<w:pPr>`与 `<w:rPr>` 当模板 → 拼新段落 → 只替换 document.xml 重写 zip（其余条目原样 copy），标题段与 `<w:sectPr>` 原样保留。
+- **用标准库直改 `word/document.xml`**（零版式损失、不装库）：`zipfile` 读 `word/document.xml` → 正则抽 `<w:p>` → 取一个正文段的 `<w:pPr>`与 `<w:rPr>` 当模板 → 拼新段落 → 只替换 document.xml 重写 zip（其余条目原样 copy），标题段与 `<w:sectPr>` 原样保留。
 - 抽文字用 `<w:t(?:\s[^>]*)?>(.*?)</w:t>`，写 `<w:t[^>]*>` 会把 `<w:tbl>` 之类也吃进去。
 - **老 .doc**：`soffice --convert-to docx` 改完再 `soffice --convert-to "doc:MS Word 97"` 转回。转出来的 txt 可能是 GBK/UTF-8 不定，**别开 `text=True`**（会 UnicodeDecodeError），读 bytes 自行解码。
 - **压字数**（「1200字左右」）：保留小标题体系但把每节 3 个小点合成一段，删的是修饰语不是事；改完 `soffice --convert-to txt` 数 `len(''.join(t.split()))` 验证，别心算。
